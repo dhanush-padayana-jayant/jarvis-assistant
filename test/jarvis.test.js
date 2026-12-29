@@ -232,7 +232,7 @@ test('phone app opening only works from the native app', async () => {
 
 test('model fallback: 429 on the first model moves to the next; total failure gives a friendly message', async () => {
   const used = [];
-  let h = harness({ script: (n, body, url) => { used.push(url); return /gemini-flash-latest/.test(url) ? { status: 429 } : say('hi from lite'); } });
+  let h = harness({ script: (n, body, url) => { used.push(url); return /gemini-flash-lite-latest/.test(url) ? { status: 429 } : say('hi from lite'); } });
   let s = await start(h);
   let r = await s.api('/api/chat', { method: 'POST', body: { text: 'hello', device: 'phone', tz: 'UTC' } });
   assert.strictEqual(r.json.reply, 'hi from lite');
@@ -336,5 +336,31 @@ test('robot voice endpoint: needs the PIN, returns a WAV, rejects empty text, 50
   s = await start(h);
   r = await post({ text: 'hello' });
   assert.strictEqual(r.status, 503);
+  await s.close();
+});
+
+test('fast path: simple commands never wait for Gemini; complex ones still go to Gemini', async () => {
+  let i = 0; const h = harness({ script: () => say('from gemini') });
+  const s = await start(h);
+  const chat = (text, device = 'phone') => s.api('/api/chat', { method: 'POST', body: { text, device, tz: 'Asia/Calcutta' } });
+  let r = await chat('Jarvis, open Gemini please');
+  assert.deepStrictEqual(r.json.actions, [{ type: 'open_url', url: 'https://gemini.google.com' }]); assert.match(r.json.reply, /Opening Gemini/);
+  r = await chat('open chrome', 'laptop');
+  assert.match(r.json.reply, /helper is not running/); assert.deepStrictEqual(r.json.actions, []);
+  r = await chat('open whatsapp', 'phone-native');
+  assert.deepStrictEqual(r.json.actions, [{ type: 'open_app', name: 'Whatsapp' }]);
+  r = await chat('set a timer for 5 minutes');
+  assert.strictEqual(r.json.actions[0].kind, 'timer'); assert.match(r.json.reply, /5 minutes/);
+  r = await chat('what time is it'); assert.match(r.json.reply, /^It is \d/);
+  r = await chat('volume up'); assert.match(r.json.reply, /helper is not running/);
+  assert.strictEqual(h.calls.length, 0, 'none of the above should have called Gemini');
+  // helper online: volume command round-trips with no Gemini call
+  const polling = s.api('/api/device/poll?wait=3000'); await new Promise(x => setTimeout(x, 50));
+  const c = chat('set the volume to 40 percent');
+  const got = (await polling).json.command; assert.strictEqual(got.action, 'volume_set'); assert.strictEqual(got.value, '40');
+  await s.api('/api/device/result', { method: 'POST', body: { id: got.id, ok: true, message: 'volume 40' } });
+  assert.match((await c).json.reply, /40 percent/); assert.strictEqual(h.calls.length, 0);
+  // anything else is handed to Gemini
+  r = await chat('open the pod bay doors and explain quantum computing'); assert.strictEqual(r.json.reply, 'from gemini'); assert.strictEqual(h.calls.length, 1);
   await s.close();
 });
