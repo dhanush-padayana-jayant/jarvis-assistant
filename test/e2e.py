@@ -53,7 +53,7 @@ try:
         check('open_url gives a safe tappable link', pg.get_attribute('a.go', 'href') == 'https://example.com/' and 'noopener' in pg.get_attribute('a.go', 'rel'))
         pg.fill('#text', 'say <script> please'); pg.press('#text', 'Enter'); pg.wait_for_selector('.b.ai >> text=reply')
         check('model text is not interpreted as HTML (XSS)', pg.evaluate('window.__xss') is None and pg.locator('.b.ai img').count() == 0)
-        pg.fill('#text', 'open whatsapp'); pg.press('#text', 'Enter'); pg.wait_for_selector('.b.ai >> text=Failed')
+        pg.fill('#text', 'open whatsapp unknown'); pg.press('#text', 'Enter'); pg.wait_for_selector('.b.ai >> text=Failed')
         check('phone-app tool refused on non-native device', True)
         pg.reload(); pg.wait_for_selector('#app:not(.hidden)')
         check('PIN remembered after reload', True)

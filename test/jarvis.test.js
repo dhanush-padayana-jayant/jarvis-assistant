@@ -220,7 +220,7 @@ test('laptop control: refuses when helper offline, round-trips when online, vali
 });
 
 test('phone app opening only works from the native app', async () => {
-  const seq = [call('open_phone_app', { name: 'WhatsApp' }), say('a'), call('open_phone_app', { name: 'WhatsApp' }), say('b')];
+  const seq = [call('open_phone_app', { name: 'Some Unknown App' }), say('a'), call('open_phone_app', { name: 'WhatsApp' }), say('b')];
   let i = 0; const h = harness({ script: () => seq[i++] });
   const s = await start(h);
   let r = await s.api('/api/chat', { method: 'POST', body: { text: 'x', device: 'phone', tz: 'UTC' } });
@@ -307,4 +307,15 @@ test('cloud storage: loads from Supabase on start and pushes saves (fake REST)',
   assert.strictEqual((await bad.init()).error, 'offline');
   bad.data.notes.push({ id: 'n1', text: 'kept' }); await bad.flush();
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(badDir, 'jarvis.json'), 'utf8')).notes[0].text, 'kept');
+});
+
+test('"open Gemini" works by name in the browser app, and open_phone_app falls back to the website off-native', async () => {
+  const seq = [call('open_website', { url: 'Gemini' }), say('1'), call('open_phone_app', { name: 'YouTube' }), say('2'), call('open_phone_app', { name: 'Some Unknown App' }), say('3')];
+  let i = 0; const h = harness({ script: () => seq[i++] });
+  const s = await start(h);
+  const post = () => s.api('/api/chat', { method: 'POST', body: { text: 'x', device: 'phone', tz: 'UTC' } });
+  let r = await post(); assert.deepStrictEqual(r.json.actions, [{ type: 'open_url', url: 'https://gemini.google.com' }]);
+  r = await post(); assert.strictEqual(r.json.actions[0].url, 'https://www.youtube.com');
+  r = await post(); assert.deepStrictEqual(r.json.actions, []);
+  await s.close();
 });

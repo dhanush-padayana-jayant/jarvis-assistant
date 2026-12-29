@@ -19,7 +19,7 @@ const fetchImpl = async (url, init) => {
   if (t.includes('calculator')) return call('laptop_control', { action: 'open_app', value: 'calculator' });
   if (t.includes('timer')) return call('set_timer', { seconds: 2, label: 'egg' });
   if (t.includes('google')) return call('open_website', { url: 'https://example.com' });
-  if (t.includes('whatsapp')) return call('open_phone_app', { name: 'WhatsApp' });
+  if (t.includes('whatsapp')) return call('open_phone_app', { name: /unknown/.test(t) ? 'Zzz Unknown' : 'WhatsApp' });
   if (t.includes('<script>')) return say('<img src=x onerror=window.__xss=1> reply');
   return say('You said: ' + part.text);
 };
