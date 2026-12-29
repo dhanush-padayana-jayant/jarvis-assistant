@@ -116,16 +116,24 @@
       if (!r.ok) { if (r.status === 503) robotBroken = true; return false; }
       const audio = await actx.decodeAudioData(await r.arrayBuffer());
       if (actx.state === 'suspended') await actx.resume();
-      const src = actx.createBufferSource(); src.buffer = audio; src.playbackRate.value = 0.97;
+      const k = Math.max(0, Math.min(1, Number($('robot').value) / 100));   // robot strength 0..1
+      const src = actx.createBufferSource(); src.buffer = audio; src.playbackRate.value = 1 - 0.12 * k;   // a little deeper
       const out = actx.createGain(); out.gain.value = 0.95;
-      let head = src;
-      if ($('optRobot').checked) {
-        const mod = actx.createGain(); mod.gain.value = 0.62;
-        const osc = actx.createOscillator(); osc.type = 'sine'; osc.frequency.value = 58;
-        const depth = actx.createGain(); depth.gain.value = 0.38; osc.connect(depth); depth.connect(mod.gain); osc.start();
-        const shelf = actx.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 2500; shelf.gain.value = 5;
-        const delay = actx.createDelay(); delay.delayTime.value = 0.028; const fb = actx.createGain(); fb.gain.value = 0.32;
-        src.connect(mod); mod.connect(shelf); shelf.connect(out); shelf.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(out);
+      if (k > 0 && $('optRobot').checked) {
+        // ring modulation: the classic metallic robot sound
+        const mod = actx.createGain(); mod.gain.value = 1 - 0.6 * k;
+        const osc = actx.createOscillator(); osc.type = 'sine'; osc.frequency.value = 48;
+        const depth = actx.createGain(); depth.gain.value = 0.6 * k; osc.connect(depth); depth.connect(mod.gain); osc.start();
+        // bit-crush: coarse steps make the voice sound digital
+        const levels = Math.round(256 - 220 * k); const curve = new Float32Array(1024);
+        for (let i = 0; i < curve.length; i++) { const x = i / 512 - 1; curve[i] = Math.round(x * levels / 2) / (levels / 2); }
+        const crush = actx.createWaveShaper(); crush.curve = curve;
+        const shelf = actx.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 2200; shelf.gain.value = 4 + 6 * k;
+        // two short echoes give the doubled, speaker-in-a-helmet feel
+        const d1 = actx.createDelay(); d1.delayTime.value = 0.018; const d2 = actx.createDelay(); d2.delayTime.value = 0.037;
+        const fb = actx.createGain(); fb.gain.value = 0.5 * k; const wet = actx.createGain(); wet.gain.value = 0.55 * k;
+        src.connect(mod); mod.connect(crush); crush.connect(shelf); shelf.connect(out);
+        shelf.connect(d1); d1.connect(d2); d2.connect(fb); fb.connect(d1); d1.connect(wet); d2.connect(wet); wet.connect(out);
         src.addEventListener('ended', () => { try { osc.stop(); } catch {} });
       } else { src.connect(out); }
       const an = actx.createAnalyser(); an.fftSize = 256; out.connect(an); out.connect(actx.destination);
@@ -159,6 +167,8 @@
       if (useRobot) { robotSpeak(t).then(ok => ok ? done() : browserSpeak()); } else browserSpeak();
     });
   }
+  $('robot').value = LS.get('jv_robotk', '80');
+  $('robot').addEventListener('change', () => LS.set('jv_robotk', $('robot').value));
   $('optRobot').checked = LS.get('jv_robot', '1') === '1';
   $('optRobot').addEventListener('change', () => LS.set('jv_robot', $('optRobot').checked ? '1' : '0'));
   $('btnTest').addEventListener('click', () => speak('Jarvis online. All systems are running.'));
@@ -183,7 +193,7 @@
     const r = new SR();
     r.lang = $('lang').value; r.interimResults = false; r.continuous = false; r.maxAlternatives = 1;
     r.onresult = ev => { const res = ev.results[ev.results.length - 1]; if (res.isFinal) onHeard(res[0].transcript, true); };
-    r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { wantListen = false; $('optHands').checked = false; bubble('sys', 'Microphone permission was blocked. Allow it in the browser settings.'); } };
+    r.onerror = ev => { if (ev.error === 'network') bubble('sys', 'Speech recognition could not reach Google\'s speech service. Check your internet, then tap the reactor again.'); else if (ev.error === 'audio-capture') bubble('sys', 'No microphone found or it is in use by another app.'); else if (ev.error === 'language-not-supported') bubble('sys', 'That listening language is not supported here. Change it in Settings.'); if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { wantListen = false; $('optHands').checked = false; bubble('sys', 'Microphone permission was blocked. Allow it in the browser settings.'); } };
     r.onend = () => { rec = null; $('btnMic').classList.remove('on'); if (wantListen && !busy && !speaking) setTimeout(startRec, 300); else if (!busy && !speaking) orb(''); };
     rec = r; try { r.start(); $('btnMic').classList.add('on'); orb('listening'); } catch { rec = null; }
   }
