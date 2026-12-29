@@ -81,12 +81,24 @@
     voices = speechSynthesis.getVoices();
     const sel = $('voice'); const keep = LS.get('jv_voice', '');
     sel.textContent = '';
+    const auto = document.createElement('option'); auto.value = ''; auto.textContent = 'Jarvis (auto: British male)'; sel.appendChild(auto);
     voices.forEach(v => { const o = document.createElement('option'); o.value = v.name; o.textContent = v.name + ' (' + v.lang + ')'; sel.appendChild(o); });
-    if (keep && voices.some(v => v.name === keep)) sel.value = keep;
+    sel.value = (keep && voices.some(v => v.name === keep)) ? keep : '';
+  }
+  // Best free "Jarvis-like" voice: a British male voice if the device has one.
+  const JARVIS_PREF = [/ryan.*online/i, /thomas.*online/i, /george/i, /google uk english male/i, /daniel/i, /arthur/i, /oliver/i, /malcolm/i, /james/i, /male/i];
+  function pickVoice() {
+    const chosen = $('voice').value;
+    if (chosen) return voices.find(x => x.name === chosen) || null;
+    const gb = voices.filter(v => /^en[-_]GB/i.test(v.lang));
+    for (const re of JARVIS_PREF) { const m = gb.find(v => re.test(v.name)); if (m) return m; }
+    return gb[0] || voices.find(v => /^en/i.test(v.lang)) || null;
   }
   if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
   $('voice').addEventListener('change', () => LS.set('jv_voice', $('voice').value));
-  $('rate').value = LS.get('jv_rate', '1');
+  $('rate').value = LS.get('jv_rate', '0.95');
+  $('pitch').value = LS.get('jv_pitch', '0.8');
+  $('pitch').addEventListener('change', () => LS.set('jv_pitch', $('pitch').value));
   $('rate').addEventListener('change', () => LS.set('jv_rate', $('rate').value));
 
   function speak(text) {
@@ -99,8 +111,9 @@
       if (!window.speechSynthesis) return done();
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(t);
-      const v = voices.find(x => x.name === $('voice').value); if (v) { u.voice = v; u.lang = v.lang; }
+      const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; }
       u.rate = Number($('rate').value) || 1;
+      u.pitch = Number($('pitch').value) || 1;
       u.onend = done; u.onerror = done;
       speechSynthesis.speak(u);
     });
@@ -184,7 +197,7 @@
   }
   function doAction(a) {
     if (a.type === 'open_url') {
-      if (native && native.openUrl) native.openUrl(a.url); else { try { window.open(a.url, '_blank', 'noopener'); } catch {} }
+      if (native && native.openUrl) native.openUrl(a.url); else { let w = null; try { w = window.open(a.url, '_blank', 'noopener'); } catch {} if (!w) bubble('sys', 'Your browser blocked the automatic open. Tap the link above, or allow pop-ups for this site.'); }
     } else if (a.type === 'reminder' && native && native.setAlarm) {
       native.setAlarm(a.at, a.text, a.kind);
     } else if (a.type === 'cancel_reminder' && native && native.cancelAlarm) {
