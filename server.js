@@ -9,6 +9,7 @@ const { createDevices } = require('./lib/devices');
 const { createTools } = require('./lib/tools');
 const gemini = require('./lib/gemini');
 const { createTts } = require('./lib/tts');
+const { tryFast } = require('./lib/fast');
 
 const PUBLIC = path.join(__dirname, 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -20,7 +21,7 @@ function createServer(opts = {}) {
   const env = opts.env || process.env;
   const PIN = env.JARVIS_PIN || '';
   const KEY = env.GEMINI_API_KEY || '';
-  const models = [...new Set([env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-flash-lite-latest'].filter(Boolean))];
+  const models = [...new Set([env.GEMINI_MODEL, 'gemini-flash-lite-latest', 'gemini-flash-latest'].filter(Boolean))];
   const store = opts.store || createStore(env.DATA_DIR || path.join(__dirname, 'data'), { supabaseUrl: env.SUPABASE_URL, supabaseKey: env.SUPABASE_SERVICE_KEY, fetchImpl: opts.fetchImpl });
   const now = opts.now || (() => Date.now());
   const devices = opts.devices || createDevices(now);
@@ -127,10 +128,15 @@ function createServer(opts = {}) {
         const b = await readBody(req);
         const text = String(b.text || '').trim();
         if (!text) return send(res, 400, { error: 'empty' });
-        if (!KEY) return send(res, 200, { reply: 'My brain is not connected yet. Add GEMINI_API_KEY in the server settings.', actions: [] });
         const device = ['phone', 'phone-native', 'laptop'].includes(b.device) ? b.device : 'unknown';
         const tz = typeof b.tz === 'string' && b.tz.length < 60 ? b.tz : 'UTC';
         const tools = createTools({ store, devices, fetchJson, fetchText, now, tz, device });
+        const helperOnline = devices.isOnline('laptop', now());
+        try {
+          const fast = await tryFast({ text, device, tz, helperOnline, tools, devices, now: now() });
+          if (fast) return send(res, 200, { reply: fast.reply, actions: fast.actions, state: publicState(), fast: true });
+        } catch (e) { console.error('fast path error', String(e.message).slice(0, 200)); }
+        if (!KEY) return send(res, 200, { reply: 'My brain is not connected yet. Add GEMINI_API_KEY in the server settings.', actions: [] });
         try {
           const out = await gemini.chat({ apiKey: KEY, models, text, history: b.history, tools, tz, device, helperOnline: devices.isOnline('laptop', now()), now: now(), fetchImpl });
           return send(res, 200, { reply: out.reply, actions: out.actions, state: publicState() });

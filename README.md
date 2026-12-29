@@ -70,3 +70,10 @@ npm test                 # server tests (fake Gemini, no network)
 python3 test/e2e.py      # browser test with Playwright
 python3 -m unittest discover -s helper -p "test_helper.py"
 ```
+
+## Speed, background use and the voice
+
+- Simple commands (open a site or app, volume, play/pause, timers, "what time is it") run instantly without waiting for Gemini. Everything else goes to Gemini (default model `gemini-flash-lite-latest`, then `gemini-flash-latest`; override with `GEMINI_MODEL`).
+- The web app only listens while the page is open. A browser cannot listen in the background. Always-on listening would need the Android app extended with a foreground service, or a microphone listener on the laptop; neither is built yet.
+- Render's free plan sleeps after inactivity, so the first request after a pause takes about 50 seconds. A free uptime pinger hitting `/health` every 5 minutes keeps it awake.
+- The robotic voice is made by `espeak-ng` on the server plus a Web Audio effect in the browser (Settings → Robot strength). If the server voice is unavailable the browser's own voice is used.
