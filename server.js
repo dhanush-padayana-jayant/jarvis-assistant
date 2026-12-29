@@ -8,6 +8,7 @@ const { createStore } = require('./lib/store');
 const { createDevices } = require('./lib/devices');
 const { createTools } = require('./lib/tools');
 const gemini = require('./lib/gemini');
+const { createTts } = require('./lib/tts');
 
 const PUBLIC = path.join(__dirname, 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -24,6 +25,8 @@ function createServer(opts = {}) {
   const now = opts.now || (() => Date.now());
   const devices = opts.devices || createDevices(now);
   const fetchImpl = opts.fetchImpl || fetch;
+  const tts = createTts(opts.espeakBin || env.ESPEAK_BIN || 'espeak-ng');
+  const ttsHits = new Map();
 
   async function fetchJson(url) {
     const r = await fetchImpl(url, { signal: AbortSignal.timeout(10000), headers: { 'user-agent': 'jarvis-assistant/1.0' } });
@@ -134,6 +137,19 @@ function createServer(opts = {}) {
         } catch (e) {
           console.error('gemini error', e.status || '', String(e.message).slice(0, 200));
           return send(res, 200, { reply: gemini.friendlyError(e), actions: [] });
+        }
+      }
+
+      if (p === '/api/tts' && req.method === 'POST') {
+        if (recent(ttsHits, ip, 60000).length >= 60) return send(res, 429, { error: 'too many speech requests' });
+        ttsHits.get(ip).push(now());
+        const b = await readBody(req);
+        try {
+          const wav = await tts.synth(b.text);
+          res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store', 'content-length': wav.length });
+          return res.end(wav);
+        } catch (e) {
+          return send(res, e.code === 'EMPTY' ? 400 : 503, { error: e.code === 'UNAVAILABLE' ? 'robot voice is not installed on this server' : 'speech failed' });
         }
       }
 
