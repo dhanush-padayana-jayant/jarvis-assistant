@@ -22,7 +22,9 @@
     if (link) { const a = document.createElement('a'); a.className = 'go'; a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Open ▸'; b.appendChild(document.createElement('br')); b.appendChild(a); }
     $('log').appendChild(b); $('log').scrollTop = $('log').scrollHeight; return b;
   }
-  function orb(cls) { $('orb').className = 'orb' + (cls ? ' ' + cls : ''); }
+  const CAPTIONS = { '': 'STANDING BY', listening: 'LISTENING', thinking: 'PROCESSING', speaking: 'SPEAKING' };
+  function orb(cls) { $('orb').className = 'orb reactor' + (cls ? ' ' + cls : ''); $('caption').textContent = CAPTIONS[cls || ''] || ''; if (!cls) $('orb').style.setProperty('--amp', '0'); }
+  $('orb').addEventListener('click', () => $('btnMic').click());
   async function api(path, opts = {}) {
     const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', 'x-jarvis-pin': pin, ...(opts.headers || {}) } });
     let j = null; try { j = await r.json(); } catch {}
@@ -81,25 +83,60 @@
     voices = speechSynthesis.getVoices();
     const sel = $('voice'); const keep = LS.get('jv_voice', '');
     sel.textContent = '';
-    const auto = document.createElement('option'); auto.value = ''; auto.textContent = 'Jarvis (auto: British male)'; sel.appendChild(auto);
+    const robot = document.createElement('option'); robot.value = ''; robot.textContent = 'Jarvis robotic (server voice)'; sel.appendChild(robot);
+    const auto = document.createElement('option'); auto.value = '__browser'; auto.textContent = 'Browser voice (auto: British male)'; sel.appendChild(auto);
     voices.forEach(v => { const o = document.createElement('option'); o.value = v.name; o.textContent = v.name + ' (' + v.lang + ')'; sel.appendChild(o); });
-    sel.value = (keep && voices.some(v => v.name === keep)) ? keep : '';
+    sel.value = (keep === '__browser' || (keep && voices.some(v => v.name === keep))) ? keep : '';
   }
   // Best free "Jarvis-like" voice: a British male voice if the device has one.
   const JARVIS_PREF = [/ryan.*online/i, /thomas.*online/i, /george/i, /google uk english male/i, /daniel/i, /arthur/i, /oliver/i, /malcolm/i, /james/i, /male/i];
   function pickVoice() {
     const chosen = $('voice').value;
-    if (chosen) return voices.find(x => x.name === chosen) || null;
+    if (chosen && chosen !== '__browser') return voices.find(x => x.name === chosen) || null;
     const gb = voices.filter(v => /^en[-_]GB/i.test(v.lang));
     for (const re of JARVIS_PREF) { const m = gb.find(v => re.test(v.name)); if (m) return m; }
     return gb[0] || voices.find(v => /^en/i.test(v.lang)) || null;
   }
   if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+  else { const sel = $('voice'); const o = document.createElement('option'); o.value = ''; o.textContent = 'Jarvis robotic (server voice)'; sel.appendChild(o); }
   $('voice').addEventListener('change', () => LS.set('jv_voice', $('voice').value));
   $('rate').value = LS.get('jv_rate', '0.95');
   $('pitch').value = LS.get('jv_pitch', '0.8');
   $('pitch').addEventListener('change', () => LS.set('jv_pitch', $('pitch').value));
   $('rate').addEventListener('change', () => LS.set('jv_rate', $('rate').value));
+
+  // Robotic voice: the server makes a plain robot WAV (espeak-ng); here it gets a metallic ring-modulation and a little echo.
+  let actx = null, robotBroken = false, robotSrc = null;
+  function unlockAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch {} }
+  ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, unlockAudio, { passive: true }));
+  async function robotSpeak(text) {
+    if (robotBroken || !actx) return false;
+    try {
+      const r = await fetch('/api/tts', { method: 'POST', headers: { 'content-type': 'application/json', 'x-jarvis-pin': pin }, body: JSON.stringify({ text }) });
+      if (!r.ok) { if (r.status === 503) robotBroken = true; return false; }
+      const audio = await actx.decodeAudioData(await r.arrayBuffer());
+      if (actx.state === 'suspended') await actx.resume();
+      const src = actx.createBufferSource(); src.buffer = audio; src.playbackRate.value = 0.97;
+      const out = actx.createGain(); out.gain.value = 0.95;
+      let head = src;
+      if ($('optRobot').checked) {
+        const mod = actx.createGain(); mod.gain.value = 0.62;
+        const osc = actx.createOscillator(); osc.type = 'sine'; osc.frequency.value = 58;
+        const depth = actx.createGain(); depth.gain.value = 0.38; osc.connect(depth); depth.connect(mod.gain); osc.start();
+        const shelf = actx.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 2500; shelf.gain.value = 5;
+        const delay = actx.createDelay(); delay.delayTime.value = 0.028; const fb = actx.createGain(); fb.gain.value = 0.32;
+        src.connect(mod); mod.connect(shelf); shelf.connect(out); shelf.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(out);
+        src.addEventListener('ended', () => { try { osc.stop(); } catch {} });
+      } else { src.connect(out); }
+      const an = actx.createAnalyser(); an.fftSize = 256; out.connect(an); out.connect(actx.destination);
+      const buf = new Uint8Array(an.fftSize); let live = true;
+      const tick = () => { if (!live) return; an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128)); $('orb').style.setProperty('--amp', Math.min(1, m / 60).toFixed(2)); requestAnimationFrame(tick); };
+      tick(); robotSrc = src;
+      await new Promise(res => { src.addEventListener('ended', res); src.start(); });
+      live = false; robotSrc = null; return true;
+    } catch { return false; }
+  }
+  function stopSpeech() { try { if (robotSrc) robotSrc.stop(); } catch {} if (window.speechSynthesis) speechSynthesis.cancel(); }
 
   function speak(text) {
     return new Promise(resolve => {
@@ -108,6 +145,8 @@
       speaking = true; orb('speaking'); if (rec) stopRec(true);
       const done = () => { speaking = false; orb(''); resolve(); if (wantListen) setTimeout(startRec, 250); };
       if (native && native.speak) { window.__jarvisSpoke = done; native.speak(t); return; }
+      const useRobot = !$('voice').value && !robotBroken;
+      const browserSpeak = () => {
       if (!window.speechSynthesis) return done();
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(t);
@@ -116,8 +155,12 @@
       u.pitch = Number($('pitch').value) || 1;
       u.onend = done; u.onerror = done;
       speechSynthesis.speak(u);
+      };
+      if (useRobot) { robotSpeak(t).then(ok => ok ? done() : browserSpeak()); } else browserSpeak();
     });
   }
+  $('optRobot').checked = LS.get('jv_robot', '1') === '1';
+  $('optRobot').addEventListener('change', () => LS.set('jv_robot', $('optRobot').checked ? '1' : '0'));
   $('btnTest').addEventListener('click', () => speak('Jarvis online. All systems are running.'));
 
   // ---------- speech in ----------
@@ -150,7 +193,7 @@
     if (r) { r.onend = null; try { r.abort(); } catch {} }
     if (!silent) orb('');
   }
-  $('btnMic').addEventListener('click', () => { if (rec) { wantListen = false; stopRec(); } else { if (window.speechSynthesis) speechSynthesis.cancel(); awaitingCommand = Date.now() + 10000; startRec(); } });
+  $('btnMic').addEventListener('click', () => { if (rec) { wantListen = false; stopRec(); } else { stopSpeech(); awaitingCommand = Date.now() + 10000; startRec(); } });
 
   const WAKE = /\b(?:hey |ok |okay )?(?:jarvis|jarvas|java is)\b[ ,.!:]*/i;
   function onHeard(raw, final) {
@@ -206,7 +249,7 @@
       native.openApp(a.name);
     }
   }
-  $('chatForm').addEventListener('submit', e => { e.preventDefault(); const t = $('text').value.trim(); if (!t) return; $('text').value = ''; if (window.speechSynthesis) speechSynthesis.cancel(); ask(t); });
+  $('chatForm').addEventListener('submit', e => { e.preventDefault(); const t = $('text').value.trim(); if (!t) return; $('text').value = ''; stopSpeech(); ask(t); });
   $('chips').addEventListener('click', e => { const q = e.target.dataset && e.target.dataset.q; if (q) ask(q); });
 
   // ---------- alarms ----------
@@ -238,7 +281,7 @@
   }
 
   $('optVoice').checked = LS.get('jv_speak', '1') === '1';
-  $('optVoice').addEventListener('change', () => { LS.set('jv_speak', $('optVoice').checked ? '1' : '0'); if (!$('optVoice').checked && window.speechSynthesis) speechSynthesis.cancel(); });
+  $('optVoice').addEventListener('change', () => { LS.set('jv_speak', $('optVoice').checked ? '1' : '0'); if (!$('optVoice').checked) stopSpeech(); });
 
   if ('serviceWorker' in navigator && !native) navigator.serviceWorker.register('/sw.js').catch(() => {});
   if (pin) connect(); else $('login').classList.remove('hidden');
