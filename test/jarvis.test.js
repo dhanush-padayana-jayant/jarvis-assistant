@@ -319,3 +319,22 @@ test('"open Gemini" works by name in the browser app, and open_phone_app falls b
   r = await post(); assert.deepStrictEqual(r.json.actions, []);
   await s.close();
 });
+
+test('robot voice endpoint: needs the PIN, returns a WAV, rejects empty text, 503 when espeak is missing', async () => {
+  const fake = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'espeak-')), 'espeak-ng');
+  fs.copyFileSync(path.join(__dirname, 'fake_espeak.py'), fake); fs.chmodSync(fake, 0o755);
+  let h = harness({ script: () => say('x'), env: { ESPEAK_BIN: fake } });
+  let s = await start(h);
+  const post = (body, pin = 'letmein') => fetch(s.base + '/api/tts', { method: 'POST', headers: { 'content-type': 'application/json', 'x-jarvis-pin': pin }, body: JSON.stringify(body) });
+  let r = await post({ text: 'Good evening, sir.' });
+  assert.strictEqual(r.status, 200); assert.strictEqual(r.headers.get('content-type'), 'audio/wav');
+  const buf = Buffer.from(await r.arrayBuffer()); assert.strictEqual(buf.toString('ascii', 0, 4), 'RIFF'); assert.ok(buf.length > 1000);
+  assert.strictEqual((await post({ text: 'hi' }, 'wrong')).status, 401);
+  assert.strictEqual((await post({ text: '   ' })).status, 400);
+  await s.close();
+  h = harness({ script: () => say('x'), env: { ESPEAK_BIN: '/nonexistent/espeak-ng' } });
+  s = await start(h);
+  r = await post({ text: 'hello' });
+  assert.strictEqual(r.status, 503);
+  await s.close();
+});

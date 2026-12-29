@@ -23,5 +23,7 @@ const fetchImpl = async (url, init) => {
   if (t.includes('<script>')) return say('<img src=x onerror=window.__xss=1> reply');
   return say('You said: ' + part.text);
 };
-const s = createServer({ env: { JARVIS_PIN: '1234', GEMINI_API_KEY: 'k', DATA_DIR: dir }, fetchImpl });
+const fakeBin = require('path').join(dir, 'espeak-ng');
+require('fs').copyFileSync(require('path').join(__dirname, 'fake_espeak.py'), fakeBin); require('fs').chmodSync(fakeBin, 0o755);
+const s = createServer({ env: { JARVIS_PIN: '1234', GEMINI_API_KEY: 'k', DATA_DIR: dir, ESPEAK_BIN: fakeBin }, fetchImpl });
 s.listen(Number(process.argv[2]) || 3111, '127.0.0.1', () => console.log('ready'));
