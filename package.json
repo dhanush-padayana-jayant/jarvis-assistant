@@ -1,0 +1,9 @@
+{
+  "name": "jarvis",
+  "version": "1.0.0",
+  "description": "Free voice assistant for phone and laptop: Gemini free tier, no paid services, zero npm dependencies",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node --test test/*.test.js" },
+  "engines": { "node": ">=20" },
+  "license": "MIT"
+}

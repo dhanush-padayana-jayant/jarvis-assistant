@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: jarvis
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: JARVIS_PIN            # the PIN you type on each device (you choose it)
+        sync: false
+      - key: GEMINI_API_KEY        # free key from https://aistudio.google.com/apikey
+        sync: false
+      - key: SUPABASE_URL          # optional: keeps reminders/notes across restarts (free Supabase project)
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
