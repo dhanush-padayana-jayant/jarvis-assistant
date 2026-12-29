@@ -1,0 +1,10 @@
+node_modules/
+data/
+__pycache__/
+*.pyc
+helper/apps.json
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+.idea/
