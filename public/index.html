@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070c16">
+<title>Jarvis</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<section id="login" class="login hidden">
+  <div class="core"></div>
+  <h1>JARVIS</h1>
+  <p>Enter your PIN to connect.</p>
+  <form id="loginForm"><input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN" required><button type="submit">Connect</button></form>
+  <p id="loginMsg" class="msg"></p>
+</section>
+
+<main id="app" class="app hidden">
+  <header>
+    <div class="brand"><span class="orb" id="orb"></span><b>JARVIS</b></div>
+    <div class="status"><span id="stBrain" class="dot" title="Brain"></span><span class="lbl">brain</span><span id="stLaptop" class="dot" title="Laptop helper"></span><span class="lbl">laptop</span></div>
+    <button id="btnSettings" class="icon" aria-label="Settings">⚙</button>
+  </header>
+
+  <div id="log" class="log" aria-live="polite"></div>
+
+  <div class="chips" id="chips">
+    <button data-q="What's the weather like today?">Weather</button>
+    <button data-q="Give me the top news headlines">News</button>
+    <button data-q="What are my to-dos?">To-dos</button>
+    <button data-q="What reminders do I have?">Reminders</button>
+  </div>
+
+  <footer>
+    <form id="chatForm" class="row">
+      <input id="text" type="text" autocomplete="off" placeholder="Type or press the mic and speak…" maxlength="500">
+      <button id="btnMic" type="button" class="mic" aria-label="Speak">🎤</button>
+      <button type="submit" class="send" aria-label="Send">➤</button>
+    </form>
+    <div class="row opts">
+      <label class="chk"><input type="checkbox" id="optHands"> Hands-free ("Jarvis, …")</label>
+      <label class="chk"><input type="checkbox" id="optVoice" checked> Speak replies</label>
+    </div>
+  </footer>
+
+  <aside id="panel" class="panel hidden">
+    <div class="panelHead"><b>Your lists</b><button id="btnClosePanel" class="icon" aria-label="Close">✕</button></div>
+    <div id="lists"></div>
+  </aside>
+  <button id="btnLists" class="fab" aria-label="Lists">☰</button>
+
+  <aside id="settings" class="panel hidden">
+    <div class="panelHead"><b>Settings</b><button id="btnCloseSettings" class="icon" aria-label="Close">✕</button></div>
+    <label>Language for listening<select id="lang"></select></label>
+    <label>Voice<select id="voice"></select></label>
+    <label>Speaking speed <input id="rate" type="range" min="0.7" max="1.5" step="0.05" value="1"></label>
+    <label class="chk"><input type="checkbox" id="optNotify"> Show notifications for reminders</label>
+    <button id="btnTest">Test voice</button>
+    <button id="btnLogout" class="danger">Disconnect this device</button>
+    <p class="msg" id="supportMsg"></p>
+  </aside>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
