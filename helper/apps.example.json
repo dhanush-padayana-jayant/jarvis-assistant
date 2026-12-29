@@ -1,0 +1,4 @@
+{
+  "my editor": ["code"],
+  "whatsapp": ["cmd", "/c", "start", "whatsapp:"]
+}
